@@ -1,0 +1,2422 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Reportes Pro - Plantillas e Informes Técnicos</title>
+
+  <!-- Meta tags para modo aplicación (PWA) en iPhone (iOS Safari) y Android -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Reportes Pro">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#0f172a">
+
+  <!-- Iconos y Manifest generados dinámicamente al iniciar -->
+  <link id="favicon-link" rel="icon" type="image/png" href="">
+  <link id="apple-touch-icon-link" rel="apple-touch-icon" sizes="180x180" href="">
+  <link id="web-manifest-link" rel="manifest" href="">
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- jsPDF 2.5.1 para generación vectorial de PDF (sin html2canvas) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+  <!-- Fuente Inter -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <style>
+    * {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      background-color: #f1f5f9;
+      color: #0f172a;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+    }
+    header.app-header {
+      padding-top: calc(0.75rem + env(safe-area-inset-top, 0px));
+    }
+    nav.app-nav {
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    .pb-nav {
+      padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade {
+      animation: fadeIn 0.2s ease-out forwards;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    .spinner {
+      animation: spin 0.8s linear infinite;
+    }
+    #toast {
+      position: fixed;
+      top: calc(14px + env(safe-area-inset-top, 0px));
+      left: 50%;
+      transform: translateX(-50%) translateY(-140px);
+      z-index: 120;
+      transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    #toast.show {
+      transform: translateX(-50%) translateY(0);
+    }
+    @media print {
+      @page {
+        size: A4;
+        margin: 12mm;
+      }
+      body {
+        background: #ffffff !important;
+        color: #000000 !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      #print-area {
+        display: block !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+      .print-break-avoid {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-slate-100 text-slate-900">
+
+  <!-- Toast de notificaciones -->
+  <div id="toast" class="no-print bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-xl text-sm font-medium flex items-center gap-2 max-w-[92vw]">
+    <span id="toast-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0"></span>
+    <span id="toast-msg">Listo</span>
+  </div>
+
+  <!-- Overlay de carga -->
+  <div id="loading-overlay" class="no-print hidden fixed inset-0 z-[110] bg-slate-900/60 backdrop-blur-[2px] flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl px-6 py-5 flex items-center gap-3.5 max-w-xs w-full animate-fade">
+      <svg class="w-6 h-6 text-slate-900 spinner shrink-0" fill="none" viewBox="0 0 24 24">
+        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+      </svg>
+      <div>
+        <p id="loading-title" class="text-sm font-bold text-slate-900">Generando PDF...</p>
+        <p class="text-[11px] text-slate-500">Por favor espera un momento</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal de confirmación -->
+  <div id="confirm-modal" class="no-print hidden fixed inset-0 z-[100] bg-slate-900/60 backdrop-blur-[2px] flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 animate-fade">
+      <h3 id="confirm-title" class="text-lg font-bold text-slate-900 mb-2">¿Confirmar acción?</h3>
+      <p id="confirm-desc" class="text-sm text-slate-600 mb-6">Esta acción no se puede deshacer.</p>
+      <div class="flex gap-3 justify-end">
+        <button id="confirm-cancel" type="button" class="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 font-semibold text-sm hover:bg-slate-200 transition">Cancelar</button>
+        <button id="confirm-ok" type="button" class="px-4 py-2.5 rounded-xl bg-rose-600 text-white font-semibold text-sm hover:bg-rose-700 transition">Eliminar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal de importación de respaldo -->
+  <div id="import-modal" class="no-print hidden fixed inset-0 z-[105] bg-slate-900/60 backdrop-blur-[2px] flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 animate-fade">
+      <h3 class="text-lg font-bold text-slate-900 mb-2">Importar respaldo</h3>
+      <p id="import-desc" class="text-sm text-slate-600 mb-5">Se encontraron datos válidos en el archivo.</p>
+      <div class="space-y-2.5">
+        <button id="import-merge" type="button" class="w-full px-4 py-2.5 rounded-xl bg-slate-900 text-white font-bold text-sm hover:bg-slate-800 transition">
+          Combinar (sin duplicar IDs)
+        </button>
+        <button id="import-replace" type="button" class="w-full px-4 py-2.5 rounded-xl bg-rose-600 text-white font-bold text-sm hover:bg-rose-700 transition">
+          Reemplazar todo
+        </button>
+        <button id="import-cancel" type="button" class="w-full px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 font-semibold text-sm hover:bg-slate-200 transition">
+          Cancelar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal de vista previa y exportación PDF -->
+  <div id="preview-modal" class="no-print hidden fixed inset-0 z-[90] bg-slate-900/75 backdrop-blur-[2px] flex flex-col">
+    <div class="bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between gap-2 shrink-0" style="padding-top: calc(0.75rem + env(safe-area-inset-top, 0px));">
+      <div class="min-w-0">
+        <h2 class="text-sm font-extrabold text-slate-900 truncate">Vista previa del reporte</h2>
+        <p id="preview-subtitle" class="text-[11px] text-slate-500 truncate">Formato A4 listo para PDF</p>
+      </div>
+      <button onclick="closePreviewModal()" type="button" class="px-3.5 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold hover:bg-slate-200 transition shrink-0">
+        Cerrar
+      </button>
+    </div>
+
+    <div class="flex-1 overflow-y-auto p-3 sm:p-6">
+      <div id="preview-paper" class="max-w-2xl mx-auto bg-white rounded-xl shadow-lg border border-slate-200 p-4 sm:p-8"></div>
+    </div>
+
+    <div class="bg-white border-t border-slate-200 px-4 py-3 shrink-0 shadow-[0_-4px_16px_rgba(15,23,42,0.08)]" style="padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));">
+      <div class="max-w-2xl mx-auto grid grid-cols-3 gap-2">
+        <button onclick="handlePreviewShare()" type="button" class="flex items-center justify-center gap-1.5 px-3 py-3 rounded-xl bg-slate-900 text-white text-xs font-bold shadow-sm hover:bg-slate-800 active:scale-[0.98] transition">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/>
+          </svg>
+          <span>Compartir</span>
+        </button>
+        <button onclick="handlePreviewDownload()" type="button" class="flex items-center justify-center gap-1.5 px-3 py-3 rounded-xl bg-emerald-600 text-white text-xs font-bold shadow-sm hover:bg-emerald-700 active:scale-[0.98] transition">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+          </svg>
+          <span>Descargar</span>
+        </button>
+        <button onclick="handlePreviewPrint()" type="button" class="flex items-center justify-center gap-1.5 px-3 py-3 rounded-xl bg-slate-200 text-slate-800 text-xs font-bold shadow-sm hover:bg-slate-300 active:scale-[0.98] transition">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
+          </svg>
+          <span>Imprimir</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Encabezado superior fijo -->
+  <header class="app-header no-print sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-3 shadow-sm">
+    <div class="max-w-4xl mx-auto flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center shadow-sm shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+          </svg>
+        </div>
+        <div class="leading-tight min-w-0">
+          <h1 class="text-base font-extrabold tracking-tight text-slate-900 truncate">Reportes Pro</h1>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <p id="header-subtitle" class="text-[11px] font-medium text-slate-500 truncate">Plantillas</p>
+            <span id="autosave-indicator" class="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full whitespace-nowrap">Autoguardado activo</span>
+          </div>
+        </div>
+      </div>
+      <div id="header-actions" class="flex items-center gap-1.5 shrink-0"></div>
+    </div>
+  </header>
+
+  <!-- Contenido principal -->
+  <main id="app-content" class="no-print flex-1 max-w-4xl w-full mx-auto px-4 pt-4 pb-nav"></main>
+
+  <!-- Área exclusiva para impresión -->
+  <div id="print-area" class="hidden bg-white text-slate-900"></div>
+
+  <!-- Barra de navegación inferior fija -->
+  <nav class="app-nav no-print fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-slate-200 shadow-[0_-4px_20px_rgba(15,23,42,0.06)]">
+    <div class="max-w-4xl mx-auto grid grid-cols-4 h-16">
+      <button type="button" onclick="switchTab('templates')" id="nav-templates" class="relative flex flex-col items-center justify-center gap-1 text-slate-900 font-bold transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/>
+        </svg>
+        <span class="text-[11px]">Plantillas</span>
+      </button>
+
+      <button type="button" onclick="switchTab('editor')" id="nav-editor" class="relative flex flex-col items-center justify-center gap-1 text-slate-500 font-medium transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+        </svg>
+        <span class="text-[11px]">Editor</span>
+      </button>
+
+      <button type="button" onclick="switchTab('fill')" id="nav-fill" class="relative flex flex-col items-center justify-center gap-1 text-slate-500 font-medium transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3m0 0v3m0-3h3m-3 0H9m12 0a9 9 0 11-18 0 9 9 0 0118 0z"/>
+        </svg>
+        <span class="text-[11px]">Llenar</span>
+      </button>
+
+      <button type="button" onclick="switchTab('saved')" id="nav-saved" class="relative flex flex-col items-center justify-center gap-1 text-slate-500 font-medium transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"/>
+        </svg>
+        <span class="text-[11px]">Guardados</span>
+        <span id="saved-badge" class="hidden absolute top-1.5 right-[20%] bg-slate-900 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full">0</span>
+      </button>
+    </div>
+  </nav>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      // =========================================================================
+      // CONSTANTES DE PERSISTENCIA Y ESTADO GLOBAL
+      // =========================================================================
+      const STORAGE_KEYS = {
+        templates: 'reportes_pro_templates_v3',
+        reports: 'reportes_pro_reports_v3',
+        activeTab: 'reportes_pro_active_tab_v3',
+        selectedTemplateId: 'reportes_pro_selected_tpl_v3',
+        editingReportId: 'reportes_pro_editing_rep_v3',
+        draftTemplate: 'reportes_pro_draft_tpl_v3',
+        draftReport: 'reportes_pro_draft_rep_v3'
+      };
+
+      const VALID_TABS = ['templates', 'editor', 'fill', 'saved'];
+
+      const state = {
+        tab: 'templates',
+        templates: [],
+        reports: [],
+        selectedTemplateId: null,
+        editingReportId: null,
+        editingTemplate: null,
+        fillingReport: null,
+        previewReport: null,
+        autosaveStatus: 'active'
+      };
+
+      let toastTimer = null;
+      let confirmCallback = null;
+      let pendingImportData = null;
+      let autosaveDebounceTimer = null;
+      let autosaveResetTimer = null;
+      let quotaWarningShown = false;
+
+      // =========================================================================
+      // UTILIDADES BÁSICAS
+      // =========================================================================
+      function uid(prefix) {
+        return (prefix || 'id') + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+      }
+
+      function clone(obj) {
+        return JSON.parse(JSON.stringify(obj));
+      }
+
+      function todayISO() {
+        const d = new Date();
+        const yyyy = d.getFullYear();
+        const mm = String(d.getMonth() + 1).padStart(2, '0');
+        const dd = String(d.getDate()).padStart(2, '0');
+        return yyyy + '-' + mm + '-' + dd;
+      }
+
+      function escapeHtml(str) {
+        return String(str == null ? '' : str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function slugify(str) {
+        return String(str || 'reporte')
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-+|-+$/g, '')
+          .slice(0, 48) || 'reporte';
+      }
+
+      function hexToRgb(hex) {
+        const clean = String(hex || '#0f172a').replace('#', '');
+        const full = clean.length === 3
+          ? clean.split('').map(c => c + c).join('')
+          : clean.padEnd(6, '0').slice(0, 6);
+        const num = parseInt(full, 16);
+        if (isNaN(num)) return { r: 15, g: 23, b: 42 };
+        return {
+          r: (num >> 16) & 255,
+          g: (num >> 8) & 255,
+          b: num & 255
+        };
+      }
+
+      function getInitials(name) {
+        const parts = String(name || 'RP').trim().split(/\s+/).filter(Boolean);
+        if (parts.length === 0) return 'RP';
+        if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+        return (parts[0][0] + parts[1][0]).toUpperCase();
+      }
+
+      // =========================================================================
+      // UI: TOAST, LOADING Y MODALES
+      // =========================================================================
+      function showToast(msg, type) {
+        const el = document.getElementById('toast');
+        const dot = document.getElementById('toast-dot');
+        const text = document.getElementById('toast-msg');
+        if (!el || !dot || !text) return;
+
+        text.textContent = msg;
+        dot.className = 'w-2.5 h-2.5 rounded-full shrink-0 ' + (
+          type === 'error' ? 'bg-rose-400' :
+          type === 'info' ? 'bg-sky-400' :
+          'bg-emerald-400'
+        );
+
+        el.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          el.classList.remove('show');
+        }, 2600);
+      }
+
+      function showLoading(title) {
+        const overlay = document.getElementById('loading-overlay');
+        const text = document.getElementById('loading-title');
+        if (text && title) text.textContent = title;
+        if (overlay) overlay.classList.remove('hidden');
+      }
+
+      function hideLoading() {
+        const overlay = document.getElementById('loading-overlay');
+        if (overlay) overlay.classList.add('hidden');
+      }
+
+      function openConfirm(title, desc, onConfirm) {
+        const modal = document.getElementById('confirm-modal');
+        const t = document.getElementById('confirm-title');
+        const d = document.getElementById('confirm-desc');
+        if (!modal) return;
+        t.textContent = title || '¿Confirmar acción?';
+        d.textContent = desc || 'Esta acción no se puede deshacer.';
+        confirmCallback = onConfirm;
+        modal.classList.remove('hidden');
+      }
+
+      function closeConfirm() {
+        const modal = document.getElementById('confirm-modal');
+        if (modal) modal.classList.add('hidden');
+        confirmCallback = null;
+      }
+
+      function closeImportModal() {
+        const modal = document.getElementById('import-modal');
+        if (modal) modal.classList.add('hidden');
+        pendingImportData = null;
+      }
+
+      const confirmCancelBtn = document.getElementById('confirm-cancel');
+      const confirmOkBtn = document.getElementById('confirm-ok');
+      const importCancelBtn = document.getElementById('import-cancel');
+      const importMergeBtn = document.getElementById('import-merge');
+      const importReplaceBtn = document.getElementById('import-replace');
+
+      if (confirmCancelBtn) confirmCancelBtn.addEventListener('click', closeConfirm);
+      if (confirmOkBtn) {
+        confirmOkBtn.addEventListener('click', () => {
+          const fn = confirmCallback;
+          closeConfirm();
+          if (typeof fn === 'function') fn();
+        });
+      }
+      if (importCancelBtn) importCancelBtn.addEventListener('click', closeImportModal);
+      if (importMergeBtn) importMergeBtn.addEventListener('click', () => applyBackupImport('merge'));
+      if (importReplaceBtn) importReplaceBtn.addEventListener('click', () => applyBackupImport('replace'));
+
+      // =========================================================================
+      // ICONOS PNG Y WEB APP MANIFEST DINÁMICOS PARA iPHONE / PWA
+      // =========================================================================
+      function generateAppIconPng(size) {
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return '';
+
+          const r = size * 0.22;
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath();
+          ctx.moveTo(r, 0);
+          ctx.lineTo(size - r, 0);
+          ctx.quadraticCurveTo(size, 0, size, r);
+          ctx.lineTo(size, size - r);
+          ctx.quadraticCurveTo(size, size, size - r, size);
+          ctx.lineTo(r, size);
+          ctx.quadraticCurveTo(0, size, 0, size - r);
+          ctx.lineTo(0, r);
+          ctx.quadraticCurveTo(0, 0, r, 0);
+          ctx.closePath();
+          ctx.fill();
+
+          const docX = size * 0.27;
+          const docY = size * 0.19;
+          const docW = size * 0.46;
+          const docH = size * 0.62;
+          const fold = size * 0.12;
+          const docR = size * 0.04;
+
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.moveTo(docX + docR, docY);
+          ctx.lineTo(docX + docW - fold, docY);
+          ctx.lineTo(docX + docW, docY + fold);
+          ctx.lineTo(docX + docW, docY + docH - docR);
+          ctx.quadraticCurveTo(docX + docW, docY + docH, docX + docW - docR, docY + docH);
+          ctx.lineTo(docX + docR, docY + docH);
+          ctx.quadraticCurveTo(docX, docY + docH, docX, docY + docH - docR);
+          ctx.lineTo(docX, docY + docR);
+          ctx.quadraticCurveTo(docX, docY, docX + docR, docY);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = '#cbd5e1';
+          ctx.beginPath();
+          ctx.moveTo(docX + docW - fold, docY);
+          ctx.lineTo(docX + docW - fold, docY + fold);
+          ctx.lineTo(docX + docW, docY + fold);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(docX + docW * 0.16, docY + docH * 0.26, docW * 0.44, size * 0.032);
+          ctx.fillStyle = '#94a3b8';
+          ctx.fillRect(docX + docW * 0.16, docY + docH * 0.38, docW * 0.68, size * 0.026);
+          ctx.fillRect(docX + docW * 0.16, docY + docH * 0.48, docW * 0.52, size * 0.026);
+
+          const badgeX = docX + docW * 0.88;
+          const badgeY = docY + docH * 0.84;
+          const badgeR = size * 0.145;
+
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath();
+          ctx.arc(badgeX, badgeY, badgeR + size * 0.022, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = '#10b981';
+          ctx.beginPath();
+          ctx.arc(badgeX, badgeY, badgeR, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = Math.max(3, size * 0.038);
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          ctx.moveTo(badgeX - badgeR * 0.42, badgeY + badgeR * 0.02);
+          ctx.lineTo(badgeX - badgeR * 0.1, badgeY + badgeR * 0.34);
+          ctx.lineTo(badgeX + badgeR * 0.44, badgeY - badgeR * 0.3);
+          ctx.stroke();
+
+          return canvas.toDataURL('image/png');
+        } catch (e) {
+          return '';
+        }
+      }
+
+      function setupPwaAssets() {
+        try {
+          const icon180 = generateAppIconPng(180);
+          const icon512 = generateAppIconPng(512);
+          if (!icon180 || !icon512) return;
+
+          const faviconEl = document.getElementById('favicon-link');
+          if (faviconEl) faviconEl.href = icon180;
+
+          const appleIconEl = document.getElementById('apple-touch-icon-link');
+          if (appleIconEl) appleIconEl.href = icon180;
+
+          const manifestData = {
+            name: 'Reportes Pro',
+            short_name: 'Reportes Pro',
+            description: 'Plantillas e informes técnicos con PDF vectorial.',
+            start_url: '.',
+            display: 'standalone',
+            background_color: '#0f172a',
+            theme_color: '#0f172a',
+            icons: [
+              { src: icon180, sizes: '180x180', type: 'image/png' },
+              { src: icon512, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+            ]
+          };
+
+          const manifestBlob = new Blob([JSON.stringify(manifestData)], { type: 'application/manifest+json' });
+          const manifestUrl = URL.createObjectURL(manifestBlob);
+          const manifestEl = document.getElementById('web-manifest-link');
+          if (manifestEl) manifestEl.href = manifestUrl;
+        } catch (e) {
+          // Ignorar errores para no bloquear el inicio
+        }
+      }
+
+      // =========================================================================
+      // NORMALIZACIÓN EXIF Y ROTACIÓN MANUAL DE IMÁGENES
+      // =========================================================================
+      async function normalizeImageFile(file, maxDim = 1400, quality = 0.85, preferredFormat = null) {
+        const outputMime = preferredFormat || (file.type === 'image/png' ? 'image/png' : 'image/jpeg');
+
+        function drawToCanvas(source, srcW, srcH) {
+          let w = srcW || 1;
+          let h = srcH || 1;
+          if (w > maxDim || h > maxDim) {
+            if (w >= h) {
+              h = Math.round((h * maxDim) / w);
+              w = maxDim;
+            } else {
+              w = Math.round((w * maxDim) / h);
+              h = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          if (outputMime === 'image/jpeg') {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, w, h);
+          }
+          ctx.drawImage(source, 0, 0, w, h);
+          return outputMime === 'image/png'
+            ? canvas.toDataURL('image/png')
+            : canvas.toDataURL('image/jpeg', quality);
+        }
+
+        if (typeof createImageBitmap === 'function') {
+          try {
+            const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+            const dataUrl = drawToCanvas(bitmap, bitmap.width, bitmap.height);
+            if (typeof bitmap.close === 'function') bitmap.close();
+            return dataUrl;
+          } catch (e) {
+            // Fallback a HTMLImageElement
+          }
+        }
+
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error('No se pudo leer la imagen'));
+          reader.onload = (ev) => {
+            const img = new Image();
+            img.style.imageOrientation = 'from-image';
+            img.onload = () => {
+              try {
+                const dataUrl = drawToCanvas(img, img.naturalWidth || img.width, img.naturalHeight || img.height);
+                resolve(dataUrl);
+              } catch (err) {
+                reject(err);
+              }
+            };
+            img.onerror = () => reject(new Error('No se pudo cargar la imagen'));
+            img.src = ev.target.result;
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      function rotateImageDataUrl(dataUrl, degrees = 90) {
+        return new Promise((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => {
+            const w = img.naturalWidth || img.width;
+            const h = img.naturalHeight || img.height;
+            const rad = (degrees * Math.PI) / 180;
+            const swap = Math.abs(degrees) % 180 === 90;
+
+            const canvas = document.createElement('canvas');
+            canvas.width = swap ? h : w;
+            canvas.height = swap ? w : h;
+
+            const ctx = canvas.getContext('2d');
+            const isPng = String(dataUrl).indexOf('image/png') === 0;
+            if (!isPng) {
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(0, 0, canvas.width, canvas.height);
+            }
+            ctx.translate(canvas.width / 2, canvas.height / 2);
+            ctx.rotate(rad);
+            ctx.drawImage(img, -w / 2, -h / 2);
+
+            resolve(isPng ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', 0.85));
+          };
+          img.onerror = () => reject(new Error('No se pudo girar la imagen'));
+          img.src = dataUrl;
+        });
+      }
+
+      // =========================================================================
+      // PLANTILLA DE EJEMPLO PRECARGADA (DPS SAS)
+      // =========================================================================
+      function createDefaultTemplate() {
+        return {
+          id: 'tpl_dps_f_mto_001',
+          companyName: 'DPS SAS',
+          logo: '',
+          color: '#0f172a',
+          title: 'Inspección y Mantenimiento de Motor',
+          code: 'F-MTO-001',
+          headerFields: [
+            { id: uid('hf'), label: 'Cliente' },
+            { id: uid('hf'), label: 'Equipo / Modelo' },
+            { id: uid('hf'), label: 'Horómetro' },
+            { id: uid('hf'), label: 'Técnico Responsable' }
+          ],
+          blocks: [
+            {
+              id: uid('blk'),
+              type: 'text',
+              variant: 'paragraph',
+              title: 'Diagnóstico Inicial'
+            },
+            {
+              id: uid('blk'),
+              type: 'image',
+              title: 'Evidencia Fotográfica'
+            },
+            {
+              id: uid('blk'),
+              type: 'checklist',
+              title: 'Verificación de Sistemas',
+              items: [
+                { id: uid('chk'), text: 'Nivel y estado de aceite' },
+                { id: uid('chk'), text: 'Sistema de enfriamiento y mangueras' },
+                { id: uid('chk'), text: 'Filtros de aire y combustible' },
+                { id: uid('chk'), text: 'Fugas visibles' }
+              ]
+            }
+          ]
+        };
+      }
+
+      function createBlankTemplate() {
+        return {
+          id: uid('tpl'),
+          companyName: 'Mi Empresa',
+          logo: '',
+          color: '#0f172a',
+          title: 'Nuevo Reporte Técnico',
+          code: 'F-GEN-001',
+          headerFields: [
+            { id: uid('hf'), label: 'Cliente' },
+            { id: uid('hf'), label: 'Responsable' }
+          ],
+          blocks: [
+            { id: uid('blk'), type: 'text', variant: 'paragraph', title: 'Observaciones Generales' }
+          ]
+        };
+      }
+
+      function createReportFromTemplate(tpl) {
+        const headerValues = {};
+        (tpl.headerFields || []).forEach(f => {
+          headerValues[f.id] = '';
+        });
+
+        const blocks = (tpl.blocks || []).map(b => {
+          const base = {
+            id: uid('rblk'),
+            type: b.type,
+            variant: b.variant || 'paragraph',
+            title: b.title || '',
+            isExtra: false
+          };
+          if (b.type === 'text') {
+            base.value = '';
+          } else if (b.type === 'image') {
+            base.imageData = '';
+            base.caption = '';
+          } else if (b.type === 'checklist') {
+            base.items = (b.items || []).map(it => ({
+              id: uid('rchk'),
+              text: it.text || '',
+              status: 'cumple',
+              note: ''
+            }));
+          }
+          return base;
+        });
+
+        return {
+          id: uid('rep'),
+          templateId: tpl.id,
+          companyName: tpl.companyName || 'Empresa',
+          logo: tpl.logo || '',
+          color: tpl.color || '#0f172a',
+          title: tpl.title || 'Reporte',
+          code: tpl.code || '',
+          date: todayISO(),
+          headerFields: clone(tpl.headerFields || []),
+          headerValues: headerValues,
+          blocks: blocks,
+          updatedAt: new Date().toISOString()
+        };
+      }
+
+      // =========================================================================
+      // PERSISTENCIA AUTOMÁTICA EN LOCALSTORAGE
+      // =========================================================================
+      function handleStorageQuotaError(err) {
+        const name = err && err.name ? String(err.name) : '';
+        const isQuota =
+          name === 'QuotaExceededError' ||
+          name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+          (err && err.code === 22);
+
+        setAutosaveStatus('quota');
+        if (isQuota && !quotaWarningShown) {
+          quotaWarningShown = true;
+          showToast('Almacenamiento lleno. Exporta un respaldo (.json) y libera fotos.', 'error');
+        }
+      }
+
+      function writeStorageRaw(key, value) {
+        try {
+          localStorage.setItem(key, String(value == null ? '' : value));
+          return true;
+        } catch (e) {
+          handleStorageQuotaError(e);
+          return false;
+        }
+      }
+
+      function writeStorageJson(key, value) {
+        try {
+          localStorage.setItem(key, JSON.stringify(value));
+          quotaWarningShown = false;
+          return true;
+        } catch (e) {
+          handleStorageQuotaError(e);
+          return false;
+        }
+      }
+
+      function removeStorageKey(key) {
+        try {
+          localStorage.removeItem(key);
+        } catch (e) {}
+      }
+
+      function setAutosaveStatus(mode) {
+        state.autosaveStatus = mode;
+        const el = document.getElementById('autosave-indicator');
+        if (!el) return;
+
+        clearTimeout(autosaveResetTimer);
+        if (mode === 'saving') {
+          el.textContent = 'Guardando...';
+          el.className = 'text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-full whitespace-nowrap';
+        } else if (mode === 'quota') {
+          el.textContent = 'Cuota llena';
+          el.className = 'text-[10px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded-full whitespace-nowrap';
+        } else if (mode === 'saved') {
+          el.textContent = 'Guardado ✓';
+          el.className = 'text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full whitespace-nowrap';
+          autosaveResetTimer = setTimeout(() => {
+            if (state.autosaveStatus !== 'quota') setAutosaveStatus('active');
+          }, 1800);
+        } else {
+          el.textContent = 'Autoguardado activo';
+          el.className = 'text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full whitespace-nowrap';
+        }
+      }
+
+      function saveTemplates() {
+        const ok = writeStorageJson(STORAGE_KEYS.templates, state.templates);
+        if (ok) setAutosaveStatus('saved');
+        return ok;
+      }
+
+      function saveReports() {
+        const ok = writeStorageJson(STORAGE_KEYS.reports, state.reports);
+        updateSavedBadge();
+        if (ok) setAutosaveStatus('saved');
+        return ok;
+      }
+
+      function saveSessionMeta() {
+        writeStorageRaw(STORAGE_KEYS.activeTab, state.tab);
+        writeStorageRaw(STORAGE_KEYS.selectedTemplateId, state.selectedTemplateId || '');
+        writeStorageRaw(STORAGE_KEYS.editingReportId, state.editingReportId || '');
+      }
+
+      function saveDraftTemplate(immediate) {
+        if (!state.editingTemplate) {
+          removeStorageKey(STORAGE_KEYS.draftTemplate);
+          return true;
+        }
+        const ok = writeStorageJson(STORAGE_KEYS.draftTemplate, state.editingTemplate);
+        if (ok && immediate) setAutosaveStatus('saved');
+        return ok;
+      }
+
+      function saveDraftReport(immediate) {
+        if (!state.fillingReport) {
+          removeStorageKey(STORAGE_KEYS.draftReport);
+          return true;
+        }
+        const ok = writeStorageJson(STORAGE_KEYS.draftReport, state.fillingReport);
+        if (ok && immediate) setAutosaveStatus('saved');
+        return ok;
+      }
+
+      function scheduleAutosave(opts = {}) {
+        const { draftTemplate = false, draftReport = false, meta = false } = opts;
+        if (state.autosaveStatus !== 'quota') setAutosaveStatus('saving');
+        clearTimeout(autosaveDebounceTimer);
+        autosaveDebounceTimer = setTimeout(() => {
+          flushAutosave({ draftTemplate, draftReport, meta });
+        }, 250);
+      }
+
+      function flushAutosave(opts = {}) {
+        clearTimeout(autosaveDebounceTimer);
+        const { draftTemplate = true, draftReport = true, meta = true } = opts;
+        let ok = true;
+        if (meta) saveSessionMeta();
+        if (draftTemplate) ok = saveDraftTemplate(false) && ok;
+        if (draftReport) ok = saveDraftReport(false) && ok;
+        if (ok && state.autosaveStatus !== 'quota') setAutosaveStatus('saved');
+      }
+
+      function updateSavedBadge() {
+        const badge = document.getElementById('saved-badge');
+        if (!badge) return;
+        const count = state.reports.length;
+        badge.textContent = String(count);
+        if (count > 0) badge.classList.remove('hidden');
+        else badge.classList.add('hidden');
+      }
+
+      function loadData() {
+        // 1. Cargar plantillas o sembrar DPS SAS por defecto
+        try {
+          const rawT = localStorage.getItem(STORAGE_KEYS.templates);
+          if (rawT) {
+            const parsedT = JSON.parse(rawT);
+            if (Array.isArray(parsedT) && parsedT.length > 0) {
+              state.templates = parsedT;
+            }
+          }
+        } catch (e) {
+          state.templates = [];
+        }
+
+        if (!Array.isArray(state.templates) || state.templates.length === 0) {
+          state.templates = [createDefaultTemplate()];
+          saveTemplates();
+        }
+
+        // 2. Cargar reportes guardados
+        try {
+          const rawR = localStorage.getItem(STORAGE_KEYS.reports);
+          if (rawR) {
+            const parsedR = JSON.parse(rawR);
+            if (Array.isArray(parsedR)) {
+              state.reports = parsedR;
+            }
+          }
+        } catch (e) {
+          state.reports = [];
+        }
+
+        // 3. Restaurar pestaña y selecciones
+        try {
+          const savedTab = localStorage.getItem(STORAGE_KEYS.activeTab);
+          if (savedTab && VALID_TABS.includes(savedTab)) state.tab = savedTab;
+        } catch (e) {}
+
+        try {
+          const selId = localStorage.getItem(STORAGE_KEYS.selectedTemplateId);
+          if (selId) state.selectedTemplateId = selId;
+        } catch (e) {}
+
+        try {
+          const editId = localStorage.getItem(STORAGE_KEYS.editingReportId);
+          if (editId) state.editingReportId = editId;
+        } catch (e) {}
+
+        // 4. Restaurar borradores en progreso
+        try {
+          const rawDraftT = localStorage.getItem(STORAGE_KEYS.draftTemplate);
+          if (rawDraftT) {
+            const dt = JSON.parse(rawDraftT);
+            if (dt && typeof dt === 'object') state.editingTemplate = dt;
+          }
+        } catch (e) {}
+
+        try {
+          const rawDraftR = localStorage.getItem(STORAGE_KEYS.draftReport);
+          if (rawDraftR) {
+            const dr = JSON.parse(rawDraftR);
+            if (dr && typeof dr === 'object') state.fillingReport = dr;
+          }
+        } catch (e) {}
+
+        if (state.tab === 'editor' && !state.editingTemplate) {
+          const tpl = state.templates.find(t => t.id === state.selectedTemplateId) || state.templates[0];
+          state.editingTemplate = tpl ? clone(tpl) : createBlankTemplate();
+        }
+
+        if (state.tab === 'fill' && !state.fillingReport) {
+          const tpl = state.templates.find(t => t.id === state.selectedTemplateId) || state.templates[0];
+          if (tpl) state.fillingReport = createReportFromTemplate(tpl);
+        }
+
+        updateSavedBadge();
+        saveSessionMeta();
+      }
+
+      // =========================================================================
+      // NAVEGACIÓN PRINCIPAL
+      // =========================================================================
+      function switchTab(tab) {
+        if (!VALID_TABS.includes(tab)) return;
+        if (tab === 'editor' && !state.editingTemplate) {
+          const tpl = state.templates.find(t => t.id === state.selectedTemplateId) || state.templates[0];
+          state.editingTemplate = tpl ? clone(tpl) : createBlankTemplate();
+          state.selectedTemplateId = state.editingTemplate.id;
+          saveDraftTemplate(true);
+        }
+        if (tab === 'fill' && !state.fillingReport) {
+          if (state.templates.length === 0) {
+            state.templates = [createDefaultTemplate()];
+            saveTemplates();
+          }
+          const tpl = state.templates.find(t => t.id === state.selectedTemplateId) || state.templates[0];
+          state.selectedTemplateId = tpl.id;
+          state.fillingReport = createReportFromTemplate(tpl);
+          saveDraftReport(true);
+        }
+        state.tab = tab;
+        saveSessionMeta();
+        render();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      // =========================================================================
+      // RENDERIZADO DE VISTAS
+      // =========================================================================
+      function render() {
+        VALID_TABS.forEach(t => {
+          const btn = document.getElementById('nav-' + t);
+          if (!btn) return;
+          btn.className = t === state.tab
+            ? 'relative flex flex-col items-center justify-center gap-1 text-slate-900 font-bold transition'
+            : 'relative flex flex-col items-center justify-center gap-1 text-slate-500 font-medium transition';
+        });
+
+        const subtitle = document.getElementById('header-subtitle');
+        const actions = document.getElementById('header-actions');
+        const content = document.getElementById('app-content');
+
+        if (state.tab === 'templates') {
+          subtitle.textContent = state.templates.length + ' plantilla' + (state.templates.length === 1 ? '' : 's');
+          actions.innerHTML = `
+            <button type="button" onclick="newTemplate()" class="px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold shadow-sm hover:bg-slate-800 transition">
+              + Nueva Plantilla
+            </button>`;
+          content.innerHTML = renderTemplatesView();
+        } else if (state.tab === 'editor') {
+          subtitle.textContent = 'Editor';
+          actions.innerHTML = `
+            <button type="button" onclick="saveCurrentTemplate()" class="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold shadow-sm hover:bg-emerald-700 transition">
+              Guardar
+            </button>`;
+          content.innerHTML = renderEditorView();
+        } else if (state.tab === 'fill') {
+          subtitle.textContent = 'Llenar reporte';
+          actions.innerHTML = `
+            <button type="button" onclick="previewFillingReport()" class="px-3 py-2 rounded-xl bg-slate-100 text-slate-800 text-xs font-bold hover:bg-slate-200 transition">
+              Vista Previa
+            </button>
+            <button type="button" onclick="saveFillingReport()" class="px-3 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition">
+              Guardar
+            </button>`;
+          content.innerHTML = renderFillView();
+        } else if (state.tab === 'saved') {
+          subtitle.textContent = state.reports.length + ' guardado' + (state.reports.length === 1 ? '' : 's');
+          actions.innerHTML = `
+            <button type="button" onclick="exportBackupJson(true)" class="px-3 py-2 rounded-xl bg-slate-100 text-slate-800 text-xs font-bold hover:bg-slate-200 transition">
+              Respaldo
+            </button>`;
+          content.innerHTML = renderSavedView();
+        }
+      }
+
+      function renderTemplatesView() {
+        const cards = state.templates.map(tpl => {
+          const color = tpl.color || '#0f172a';
+          const blockCount = (tpl.blocks || []).length;
+          const logoHtml = tpl.logo
+            ? `<img src="${tpl.logo}" alt="Logo" class="w-12 h-12 rounded-xl object-contain bg-white border border-slate-200 p-1 shrink-0">`
+            : `<div class="w-12 h-12 rounded-xl text-white font-extrabold text-sm flex items-center justify-center shrink-0 shadow-sm" style="background:${escapeHtml(color)}">${escapeHtml(getInitials(tpl.companyName))}</div>`;
+
+          return `
+            <article class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden animate-fade">
+              <div class="h-1.5 w-full" style="background:${escapeHtml(color)}"></div>
+              <div class="p-4">
+                <div class="flex items-start gap-3">
+                  ${logoHtml}
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 truncate">${escapeHtml(tpl.companyName)}</span>
+                      ${tpl.code ? `<span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">${escapeHtml(tpl.code)}</span>` : ''}
+                    </div>
+                    <h2 class="text-base font-extrabold text-slate-900 leading-snug mt-0.5">${escapeHtml(tpl.title)}</h2>
+                    <p class="text-xs text-slate-500 mt-1">${blockCount} bloque${blockCount === 1 ? '' : 's'} · ${(tpl.headerFields || []).length} campos de encabezado</p>
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-4 pt-3 border-t border-slate-100">
+                  <button type="button" onclick="useTemplate('${tpl.id}')" class="col-span-2 sm:col-span-1 px-3 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition">
+                    Llenar
+                  </button>
+                  <button type="button" onclick="editTemplate('${tpl.id}')" class="px-3 py-2.5 rounded-xl bg-slate-100 text-slate-800 text-xs font-bold hover:bg-slate-200 transition">
+                    Editar
+                  </button>
+                  <button type="button" onclick="duplicateTemplate('${tpl.id}')" class="px-3 py-2.5 rounded-xl bg-slate-100 text-slate-800 text-xs font-bold hover:bg-slate-200 transition">
+                    Duplicar
+                  </button>
+                  <button type="button" onclick="deleteTemplate('${tpl.id}')" class="px-3 py-2.5 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold hover:bg-rose-100 transition">
+                    Eliminar
+                  </button>
+                </div>
+              </div>
+            </article>`;
+        }).join('');
+
+        return `
+          <div class="space-y-3">
+            ${cards}
+            <button type="button" onclick="newTemplate()" class="w-full py-3.5 rounded-2xl border-2 border-dashed border-slate-300 text-slate-600 text-sm font-bold hover:border-slate-400 hover:bg-white transition">
+              + Nueva Plantilla
+            </button>
+          </div>`;
+      }
+
+      function renderEditorView() {
+        const tpl = state.editingTemplate;
+        if (!tpl) return '';
+
+        const headerFieldsHtml = (tpl.headerFields || []).map((f, idx) => `
+          <div class="flex items-center gap-2">
+            <input type="text" value="${escapeHtml(f.label)}" oninput="updateTplHeaderField(${idx}, this.value)" placeholder="Nombre del campo" class="flex-1 px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900">
+            <button type="button" onclick="removeTplHeaderField(${idx})" class="p-2.5 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 transition">✕</button>
+          </div>
+        `).join('');
+
+        const blocksHtml = (tpl.blocks || []).map((b, idx) => {
+          const typeLabel = b.type === 'text' ? 'Campo de texto' : b.type === 'image' ? 'Imagen con título' : 'Lista de chequeo';
+          const badgeCls = b.type === 'text' ? 'bg-blue-50 text-blue-800' : b.type === 'image' ? 'bg-purple-50 text-purple-800' : 'bg-emerald-50 text-emerald-800';
+
+          let extraHtml = '';
+          if (b.type === 'text') {
+            extraHtml = `
+              <div class="mt-2.5 flex items-center gap-2">
+                <label class="text-xs font-semibold text-slate-600">Formato:</label>
+                <select onchange="updateTplBlockVariant(${idx}, this.value)" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-medium bg-white">
+                  <option value="short" ${b.variant === 'short' ? 'selected' : ''}>Texto corto</option>
+                  <option value="paragraph" ${b.variant !== 'short' ? 'selected' : ''}>Párrafo</option>
+                </select>
+              </div>`;
+          } else if (b.type === 'checklist') {
+            const itemsHtml = (b.items || []).map((it, cIdx) => `
+              <div class="flex items-center gap-2">
+                <input type="text" value="${escapeHtml(it.text)}" oninput="updateTplChecklistItem(${idx}, ${cIdx}, this.value)" placeholder="Ítem de verificación" class="flex-1 px-3 py-2 rounded-lg border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-slate-900">
+                <button type="button" onclick="removeTplChecklistItem(${idx}, ${cIdx})" class="px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-600 text-xs font-bold">✕</button>
+              </div>
+            `).join('');
+            extraHtml = `
+              <div class="mt-3 space-y-2 pl-2 border-l-2 border-emerald-200">
+                ${itemsHtml}
+                <button type="button" onclick="addTplChecklistItem(${idx})" class="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-bold hover:bg-emerald-100 transition">
+                  + Agregar ítem
+                </button>
+              </div>`;
+          }
+
+          return `
+            <div class="bg-slate-50 rounded-2xl border border-slate-200 p-3.5">
+              <div class="flex items-center justify-between gap-2 mb-2.5">
+                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${badgeCls}">${typeLabel}</span>
+                <div class="flex items-center gap-1">
+                  <button type="button" onclick="moveTplBlock(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} class="px-2 py-1 rounded-lg bg-white border border-slate-200 text-slate-600 text-xs disabled:opacity-30">▲</button>
+                  <button type="button" onclick="moveTplBlock(${idx}, 1)" ${idx === tpl.blocks.length - 1 ? 'disabled' : ''} class="px-2 py-1 rounded-lg bg-white border border-slate-200 text-slate-600 text-xs disabled:opacity-30">▼</button>
+                  <button type="button" onclick="removeTplBlock(${idx})" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-600 text-xs hover:bg-rose-100">✕</button>
+                </div>
+              </div>
+              <input type="text" value="${escapeHtml(b.title)}" oninput="updateTplBlockTitle(${idx}, this.value)" placeholder="Título del bloque" class="w-full px-3 py-2.5 rounded-xl bg-white border border-slate-200 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-slate-900">
+              ${extraHtml}
+            </div>`;
+        }).join('');
+
+        return `
+          <div class="space-y-4 animate-fade">
+            <section class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+              <h2 class="text-sm font-extrabold text-slate-900">Empresa y Encabezado</h2>
+              <div class="flex items-center gap-3">
+                ${tpl.logo
+                  ? `<img src="${tpl.logo}" class="w-16 h-16 rounded-xl object-contain border border-slate-200 p-1 bg-white shrink-0">`
+                  : `<div class="w-16 h-16 rounded-xl text-white font-extrabold flex items-center justify-center shrink-0" style="background:${escapeHtml(tpl.color || '#0f172a')}">${escapeHtml(getInitials(tpl.companyName))}</div>`
+                }
+                <div class="flex flex-col gap-2">
+                  <label class="px-3 py-2 rounded-xl bg-slate-100 text-slate-800 text-xs font-bold cursor-pointer hover:bg-slate-200 transition text-center">
+                    Subir logo
+                    <input type="file" accept="image/*" class="hidden" onchange="handleTplLogoUpload(this)">
+                  </label>
+                  ${tpl.logo ? `<button type="button" onclick="clearTplLogo()" class="text-[11px] font-semibold text-rose-600 hover:underline">Quitar logo</button>` : ''}
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Nombre de la empresa</label>
+                  <input type="text" value="${escapeHtml(tpl.companyName)}" oninput="stateUpdateTpl('companyName', this.value)" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900">
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Color corporativo</label>
+                  <div class="flex items-center gap-2">
+                    <input type="color" value="${escapeHtml(tpl.color || '#0f172a')}" oninput="stateUpdateTpl('color', this.value)" class="w-11 h-10 rounded-lg border border-slate-200 cursor-pointer p-0.5 bg-white">
+                    <input type="text" value="${escapeHtml(tpl.color || '#0f172a')}" oninput="stateUpdateTpl('color', this.value)" class="flex-1 px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-mono">
+                  </div>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Título del reporte</label>
+                  <input type="text" value="${escapeHtml(tpl.title)}" oninput="stateUpdateTpl('title', this.value)" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-slate-900">
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Código del formato</label>
+                  <input type="text" value="${escapeHtml(tpl.code)}" oninput="stateUpdateTpl('code', this.value)" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900">
+                </div>
+              </div>
+            </section>
+
+            <section class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+              <div class="flex items-center justify-between">
+                <h2 class="text-sm font-extrabold text-slate-900">Campos de Encabezado</h2>
+                <button type="button" onclick="addTplHeaderField()" class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-800 text-xs font-bold hover:bg-slate-200 transition">
+                  + Campo
+                </button>
+              </div>
+              <div class="space-y-2">${headerFieldsHtml || '<p class="text-xs text-slate-400">Sin campos de encabezado.</p>'}</div>
+            </section>
+
+            <section class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+              <h2 class="text-sm font-extrabold text-slate-900">Bloques del Reporte</h2>
+              <div class="space-y-3">${blocksHtml || '<p class="text-xs text-slate-400">Agrega bloques para tu plantilla.</p>'}</div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2">
+                <button type="button" onclick="addTplBlock('text')" class="py-2.5 px-3 rounded-xl bg-blue-50 text-blue-900 text-xs font-bold hover:bg-blue-100 transition">
+                  + Campo de texto
+                </button>
+                <button type="button" onclick="addTplBlock('image')" class="py-2.5 px-3 rounded-xl bg-purple-50 text-purple-900 text-xs font-bold hover:bg-purple-100 transition">
+                  + Imagen con título
+                </button>
+                <button type="button" onclick="addTplBlock('checklist')" class="py-2.5 px-3 rounded-xl bg-emerald-50 text-emerald-900 text-xs font-bold hover:bg-emerald-100 transition">
+                  + Lista de chequeo
+                </button>
+              </div>
+            </section>
+
+            <button type="button" onclick="saveCurrentTemplate()" class="w-full py-3.5 rounded-2xl bg-emerald-600 text-white text-sm font-extrabold shadow-sm hover:bg-emerald-700 transition">
+              Guardar Plantilla
+            </button>
+          </div>`;
+      }
+
+      function renderFillView() {
+        const rep = state.fillingReport;
+        if (!rep) return '';
+
+        const tplOptions = state.templates.map(t =>
+          `<option value="${escapeHtml(t.id)}" ${t.id === rep.templateId ? 'selected' : ''}>${escapeHtml(t.title)}${t.code ? ' (' + escapeHtml(t.code) + ')' : ''}</option>`
+        ).join('');
+
+        const headerInputs = (rep.headerFields || []).map(f => `
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">${escapeHtml(f.label)}</label>
+            <input type="text" value="${escapeHtml((rep.headerValues && rep.headerValues[f.id]) || '')}" oninput="updateRepHeader('${f.id}', this.value)" placeholder="Escribir..." class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900">
+          </div>
+        `).join('');
+
+        const blocksHtml = (rep.blocks || []).map((b, idx) => {
+          const isExtra = !!b.isExtra;
+          const extraBadge = isExtra
+            ? `<span class="px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-bold shrink-0">Añadido</span>`
+            : '';
+
+          const titleControl = `<input type="text" value="${escapeHtml(b.title)}" oninput="updateRepBlockTitle(${idx}, this.value)" placeholder="Título de la sección" class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-200 text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900">`;
+
+          const controls = `
+            <div class="flex items-center gap-1 shrink-0">
+              <button type="button" onclick="moveRepBlock(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} class="px-2 py-1 rounded-lg bg-slate-100 text-slate-600 text-xs disabled:opacity-30">▲</button>
+              <button type="button" onclick="moveRepBlock(${idx}, 1)" ${idx === rep.blocks.length - 1 ? 'disabled' : ''} class="px-2 py-1 rounded-lg bg-slate-100 text-slate-600 text-xs disabled:opacity-30">▼</button>
+              <button type="button" onclick="removeRepBlock(${idx})" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-600 text-xs hover:bg-rose-100" title="Eliminar bloque">✕</button>
+            </div>`;
+
+          let bodyHtml = '';
+          if (b.type === 'text') {
+            bodyHtml = b.variant === 'short'
+              ? `<input type="text" value="${escapeHtml(b.value || '')}" oninput="updateRepText(${idx}, this.value)" placeholder="Escribe aquí..." class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900">`
+              : `<textarea rows="4" oninput="updateRepText(${idx}, this.value)" placeholder="Describe los hallazgos u observaciones..." class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900">${escapeHtml(b.value || '')}</textarea>`;
+          } else if (b.type === 'image') {
+            bodyHtml = `
+              <div class="space-y-3">
+                ${b.imageData
+                  ? `<div class="relative rounded-xl overflow-hidden border border-slate-200 bg-slate-50">
+                       <img src="${b.imageData}" alt="Foto" class="w-full max-h-72 object-contain mx-auto">
+                       <div class="absolute top-2 right-2 flex items-center gap-1.5">
+                         <button type="button" onclick="rotateRepImage(${idx})" class="px-2.5 py-1 rounded-lg bg-slate-900/85 text-white text-[11px] font-bold hover:bg-slate-900 transition">↻ Girar</button>
+                         <button type="button" onclick="clearRepImage(${idx})" class="px-2.5 py-1 rounded-lg bg-rose-600/90 text-white text-[11px] font-bold hover:bg-rose-700 transition">Quitar</button>
+                       </div>
+                     </div>`
+                  : `<div class="rounded-xl border-2 border-dashed border-slate-200 bg-slate-50 py-6 text-center text-xs text-slate-500">Sin imagen adjunta</div>`
+                }
+                <label class="inline-flex items-center justify-center gap-2 w-full py-2.5 rounded-xl bg-slate-100 text-slate-800 text-xs font-bold cursor-pointer hover:bg-slate-200 transition">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                  Tomar foto o elegir de galería
+                  <input type="file" accept="image/*" class="hidden" onchange="handleRepImageUpload(${idx}, this)">
+                </label>
+                <input type="text" value="${escapeHtml(b.caption || '')}" oninput="updateRepCaption(${idx}, this.value)" placeholder="Pie de foto o descripción..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-slate-900">
+              </div>`;
+          } else if (b.type === 'checklist') {
+            const itemsHtml = (b.items || []).map((it, cIdx) => `
+              <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                <div class="flex items-center gap-2">
+                  <input type="text" value="${escapeHtml(it.text)}" oninput="updateRepCheckText(${idx}, ${cIdx}, this.value)" placeholder="Descripción del ítem" class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold">
+                  <button type="button" onclick="removeRepCheckItem(${idx}, ${cIdx})" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-600 text-xs font-bold shrink-0">✕</button>
+                </div>
+                <div class="grid grid-cols-3 gap-1.5">
+                  <button type="button" onclick="setRepCheckStatus(${idx}, ${cIdx}, 'cumple')" class="py-1.5 rounded-lg text-[11px] font-bold border transition ${it.status === 'cumple' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-600 border-slate-200'}">Cumple</button>
+                  <button type="button" onclick="setRepCheckStatus(${idx}, ${cIdx}, 'no_cumple')" class="py-1.5 rounded-lg text-[11px] font-bold border transition ${it.status === 'no_cumple' ? 'bg-rose-600 text-white border-rose-600' : 'bg-white text-slate-600 border-slate-200'}">No cumple</button>
+                  <button type="button" onclick="setRepCheckStatus(${idx}, ${cIdx}, 'na')" class="py-1.5 rounded-lg text-[11px] font-bold border transition ${it.status === 'na' ? 'bg-slate-600 text-white border-slate-600' : 'bg-white text-slate-600 border-slate-200'}">N/A</button>
+                </div>
+                <input type="text" value="${escapeHtml(it.note || '')}" oninput="updateRepCheckNote(${idx}, ${cIdx}, this.value)" placeholder="Observación opcional..." class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs">
+              </div>
+            `).join('');
+
+            bodyHtml = `
+              <div class="space-y-2.5">
+                ${itemsHtml}
+                <button type="button" onclick="addRepCheckItem(${idx})" class="w-full py-2 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-bold hover:bg-emerald-100 transition">+ Agregar ítem a esta lista</button>
+              </div>`;
+          }
+
+          return `
+            <section class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+              <div class="flex items-center gap-2">
+                ${extraBadge}
+                ${titleControl}
+                ${controls}
+              </div>
+              ${bodyHtml}
+            </section>`;
+        }).join('');
+
+        return `
+          <div class="space-y-4 animate-fade">
+            <!-- Selector de plantilla -->
+            <section class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm">
+              <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Plantilla activa</label>
+              <select onchange="selectTemplateForFill(this.value)" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-slate-900">
+                ${tplOptions}
+              </select>
+            </section>
+
+            <!-- Encabezado y metadatos -->
+            <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+              <div class="px-4 py-3 text-white flex items-center justify-between gap-2" style="background:${escapeHtml(rep.color || '#0f172a')}">
+                <div class="min-w-0">
+                  <p class="text-[10px] font-bold uppercase tracking-wider opacity-80">${escapeHtml(rep.companyName)}</p>
+                  <h2 class="text-sm font-extrabold truncate">${escapeHtml(rep.title)}</h2>
+                </div>
+                ${rep.code ? `<span class="px-2 py-0.5 rounded-md bg-white/15 text-[10px] font-bold shrink-0">${escapeHtml(rep.code)}</span>` : ''}
+              </div>
+              <div class="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Fecha del reporte</label>
+                  <input type="date" value="${escapeHtml(rep.date || todayISO())}" oninput="updateRepDate(this.value)" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900">
+                </div>
+                ${headerInputs}
+              </div>
+            </section>
+
+            <!-- Bloques -->
+            ${blocksHtml}
+
+            <!-- Agregar bloques dinámicos solo para este reporte -->
+            <section class="bg-white rounded-2xl border-2 border-dashed border-slate-300 p-4 space-y-2.5">
+              <p class="text-xs font-bold text-slate-600 text-center">Agregar más campos a este reporte (no modifica la plantilla original)</p>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <button type="button" onclick="addExtraBlockToReport('text')" class="py-2.5 px-3 rounded-xl bg-blue-50 text-blue-900 text-xs font-bold hover:bg-blue-100 transition">
+                  + Campo de texto
+                </button>
+                <button type="button" onclick="addExtraBlockToReport('image')" class="py-2.5 px-3 rounded-xl bg-purple-50 text-purple-900 text-xs font-bold hover:bg-purple-100 transition">
+                  + Imagen con título
+                </button>
+                <button type="button" onclick="addExtraBlockToReport('checklist')" class="py-2.5 px-3 rounded-xl bg-emerald-50 text-emerald-900 text-xs font-bold hover:bg-emerald-100 transition">
+                  + Lista de chequeo
+                </button>
+              </div>
+            </section>
+
+            <!-- Acciones finales -->
+            <section class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              <button type="button" onclick="previewFillingReport()" class="py-3 px-2 rounded-xl bg-slate-200 text-slate-900 text-xs font-extrabold hover:bg-slate-300 transition">
+                Vista Previa
+              </button>
+              <button type="button" onclick="saveFillingReport()" class="py-3 px-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold hover:bg-emerald-700 transition">
+                Guardar Reporte
+              </button>
+              <button type="button" onclick="shareCurrentFillingPdf()" class="py-3 px-2 rounded-xl bg-slate-900 text-white text-xs font-extrabold hover:bg-slate-800 transition">
+                Compartir PDF
+              </button>
+              <button type="button" onclick="downloadCurrentFillingPdf()" class="py-3 px-2 rounded-xl bg-slate-800 text-white text-xs font-extrabold hover:bg-slate-700 transition">
+                Descargar PDF
+              </button>
+              <button type="button" onclick="printCurrentFillingReport()" class="col-span-2 sm:col-span-1 py-3 px-2 rounded-xl bg-slate-100 text-slate-800 border border-slate-200 text-xs font-extrabold hover:bg-slate-200 transition">
+                Imprimir
+              </button>
+            </section>
+          </div>`;
+      }
+
+      function renderBackupCard() {
+        return `
+          <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3 animate-fade">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <h2 class="text-sm font-extrabold text-slate-900">Respaldo de Datos</h2>
+                <p class="text-[11px] text-slate-500 mt-0.5">${state.templates.length} plantilla${state.templates.length === 1 ? '' : 's'} · ${state.reports.length} reporte${state.reports.length === 1 ? '' : 's'}</p>
+              </div>
+              <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold shrink-0">.JSON</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button type="button" onclick="exportBackupJson(true)" class="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition">
+                Exportar respaldo (.json)
+              </button>
+              <label class="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-slate-100 text-slate-800 text-xs font-bold hover:bg-slate-200 transition cursor-pointer">
+                Importar respaldo (.json)
+                <input type="file" accept=".json,application/json" class="hidden" onchange="handleImportBackupFile(this)">
+              </label>
+            </div>
+          </section>`;
+      }
+
+      function renderSavedView() {
+        const backupCard = renderBackupCard();
+        if (!state.reports.length) {
+          return `
+            <div class="space-y-4">
+              ${backupCard}
+              <div class="bg-white rounded-2xl border border-slate-200 p-8 text-center shadow-sm animate-fade">
+                <p class="text-slate-600 font-semibold mb-2">No tienes reportes guardados todavía.</p>
+                <p class="text-xs text-slate-400 mb-4">Llena una plantilla y presiona Guardar Reporte para verlos aquí.</p>
+                <button type="button" onclick="switchTab('templates')" class="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold">
+                  Ir a Plantillas
+                </button>
+              </div>
+            </div>`;
+        }
+
+        const list = state.reports.map(r => {
+          const client = (r.headerFields && r.headerFields[0] && r.headerValues)
+            ? r.headerValues[r.headerFields[0].id] || ''
+            : '';
+          return `
+            <article class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 animate-fade">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="text-[10px] font-bold uppercase text-slate-500">${escapeHtml(r.companyName)}</span>
+                  ${r.code ? `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-bold">${escapeHtml(r.code)}</span>` : ''}
+                </div>
+                <h3 class="text-sm font-extrabold text-slate-900 mt-0.5">${escapeHtml(r.title)}</h3>
+                <p class="text-xs text-slate-500 mt-0.5">${escapeHtml(r.date || '')}${client ? ' · ' + escapeHtml(client) : ''}</p>
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 mt-3 pt-3 border-t border-slate-100">
+                <button type="button" onclick="editSavedReport('${r.id}')" class="px-2 py-2 rounded-xl bg-slate-100 text-slate-800 text-[11px] font-bold hover:bg-slate-200 transition">Ver / Editar</button>
+                <button type="button" onclick="shareSavedReport('${r.id}')" class="px-2 py-2 rounded-xl bg-slate-900 text-white text-[11px] font-bold hover:bg-slate-800 transition">Compartir PDF</button>
+                <button type="button" onclick="downloadSavedReport('${r.id}')" class="px-2 py-2 rounded-xl bg-emerald-600 text-white text-[11px] font-bold hover:bg-emerald-700 transition">Descargar PDF</button>
+                <button type="button" onclick="deleteSavedReport('${r.id}')" class="px-2 py-2 rounded-xl bg-rose-50 text-rose-700 text-[11px] font-bold hover:bg-rose-100 transition">Eliminar</button>
+              </div>
+            </article>`;
+        }).join('');
+
+        return `<div class="space-y-3">${backupCard}${list}</div>`;
+      }
+
+      // =========================================================================
+      // FUNCIONES GLOBALES DE PLANTILLAS
+      // =========================================================================
+      window.switchTab = switchTab;
+
+      window.newTemplate = function () {
+        state.editingTemplate = createBlankTemplate();
+        state.selectedTemplateId = state.editingTemplate.id;
+        saveDraftTemplate(true);
+        switchTab('editor');
+      };
+
+      window.editTemplate = function (id) {
+        const found = state.templates.find(t => t.id === id);
+        if (!found) return;
+        state.selectedTemplateId = found.id;
+        state.editingTemplate = clone(found);
+        saveDraftTemplate(true);
+        switchTab('editor');
+      };
+
+      window.useTemplate = function (id) {
+        const found = state.templates.find(t => t.id === id);
+        if (!found) return;
+        state.selectedTemplateId = found.id;
+        state.editingReportId = null;
+        state.fillingReport = createReportFromTemplate(found);
+        saveDraftReport(true);
+        switchTab('fill');
+      };
+
+      window.duplicateTemplate = function (id) {
+        const found = state.templates.find(t => t.id === id);
+        if (!found) return;
+        const copy = clone(found);
+        copy.id = uid('tpl');
+        copy.title = found.title + ' (Copia)';
+        state.templates.unshift(copy);
+        state.selectedTemplateId = copy.id;
+        saveTemplates();
+        saveSessionMeta();
+        render();
+        showToast('Plantilla duplicada');
+      };
+
+      window.deleteTemplate = function (id) {
+        const found = state.templates.find(t => t.id === id);
+        if (!found) return;
+        openConfirm('Eliminar plantilla', 'Se eliminará "' + found.title + '". Los reportes guardados no se borrarán.', () => {
+          state.templates = state.templates.filter(t => t.id !== id);
+          if (state.templates.length === 0) {
+            state.templates = [createDefaultTemplate()];
+          }
+          state.selectedTemplateId = state.templates[0].id;
+          if (state.editingTemplate && state.editingTemplate.id === id) {
+            state.editingTemplate = null;
+            removeStorageKey(STORAGE_KEYS.draftTemplate);
+          }
+          saveTemplates();
+          saveSessionMeta();
+          render();
+          showToast('Plantilla eliminada');
+        });
+      };
+
+      // =========================================================================
+      // FUNCIONES GLOBALES DEL EDITOR
+      // =========================================================================
+      window.stateUpdateTpl = function (key, val) {
+        if (!state.editingTemplate) return;
+        state.editingTemplate[key] = val;
+        scheduleAutosave({ draftTemplate: true, meta: true });
+      };
+
+      window.handleTplLogoUpload = async function (input) {
+        const file = input.files && input.files[0];
+        if (!file || !state.editingTemplate) return;
+        try {
+          const fmt = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+          state.editingTemplate.logo = await normalizeImageFile(file, 600, 0.9, fmt);
+          saveDraftTemplate(true);
+          render();
+          showToast('Logo cargado');
+        } catch (err) {
+          showToast('No se pudo procesar el logo', 'error');
+        } finally {
+          input.value = '';
+        }
+      };
+
+      window.clearTplLogo = function () {
+        if (!state.editingTemplate) return;
+        state.editingTemplate.logo = '';
+        saveDraftTemplate(true);
+        render();
+      };
+
+      window.addTplHeaderField = function () {
+        if (!state.editingTemplate) return;
+        state.editingTemplate.headerFields.push({ id: uid('hf'), label: 'Nuevo campo' });
+        saveDraftTemplate(true);
+        render();
+      };
+
+      window.updateTplHeaderField = function (idx, val) {
+        if (state.editingTemplate && state.editingTemplate.headerFields[idx]) {
+          state.editingTemplate.headerFields[idx].label = val;
+          scheduleAutosave({ draftTemplate: true });
+        }
+      };
+
+      window.removeTplHeaderField = function (idx) {
+        if (!state.editingTemplate) return;
+        state.editingTemplate.headerFields.splice(idx, 1);
+        saveDraftTemplate(true);
+        render();
+      };
+
+      window.addTplBlock = function (type) {
+        if (!state.editingTemplate) return;
+        const blk = { id: uid('blk'), type: type, title: '' };
+        if (type === 'text') {
+          blk.variant = 'paragraph';
+          blk.title = 'Nuevo Campo de Texto';
+        } else if (type === 'image') {
+          blk.title = 'Evidencia Fotográfica';
+        } else if (type === 'checklist') {
+          blk.title = 'Lista de Verificación';
+          blk.items = [{ id: uid('chk'), text: 'Ítem 1' }];
+        }
+        state.editingTemplate.blocks.push(blk);
+        saveDraftTemplate(true);
+        render();
+      };
+
+      window.updateTplBlockTitle = function (idx, val) {
+        if (state.editingTemplate && state.editingTemplate.blocks[idx]) {
+          state.editingTemplate.blocks[idx].title = val;
+          scheduleAutosave({ draftTemplate: true });
+        }
+      };
+
+      window.updateTplBlockVariant = function (idx, val) {
+        if (state.editingTemplate && state.editingTemplate.blocks[idx]) {
+          state.editingTemplate.blocks[idx].variant = val;
+          saveDraftTemplate(true);
+        }
+      };
+
+      window.moveTplBlock = function (idx, dir) {
+        if (!state.editingTemplate) return;
+        const arr = state.editingTemplate.blocks;
+        const target = idx + dir;
+        if (target < 0 || target >= arr.length) return;
+        const tmp = arr[idx];
+        arr[idx] = arr[target];
+        arr[target] = tmp;
+        saveDraftTemplate(true);
+        render();
+      };
+
+      window.removeTplBlock = function (idx) {
+        if (!state.editingTemplate) return;
+        state.editingTemplate.blocks.splice(idx, 1);
+        saveDraftTemplate(true);
+        render();
+      };
+
+      window.addTplChecklistItem = function (bIdx) {
+        if (state.editingTemplate && state.editingTemplate.blocks[bIdx]) {
+          state.editingTemplate.blocks[bIdx].items.push({ id: uid('chk'), text: '' });
+          saveDraftTemplate(true);
+          render();
+        }
+      };
+
+      window.updateTplChecklistItem = function (bIdx, cIdx, val) {
+        if (state.editingTemplate && state.editingTemplate.blocks[bIdx] && state.editingTemplate.blocks[bIdx].items[cIdx]) {
+          state.editingTemplate.blocks[bIdx].items[cIdx].text = val;
+          scheduleAutosave({ draftTemplate: true });
+        }
+      };
+
+      window.removeTplChecklistItem = function (bIdx, cIdx) {
+        if (state.editingTemplate && state.editingTemplate.blocks[bIdx]) {
+          state.editingTemplate.blocks[bIdx].items.splice(cIdx, 1);
+          saveDraftTemplate(true);
+          render();
+        }
+      };
+
+      window.saveCurrentTemplate = function () {
+        if (!state.editingTemplate) return;
+        const tpl = clone(state.editingTemplate);
+        const existingIdx = state.templates.findIndex(t => t.id === tpl.id);
+        if (existingIdx >= 0) state.templates[existingIdx] = tpl;
+        else state.templates.unshift(tpl);
+        state.selectedTemplateId = tpl.id;
+        state.editingTemplate = null;
+        removeStorageKey(STORAGE_KEYS.draftTemplate);
+        saveTemplates();
+        saveSessionMeta();
+        showToast('Plantilla guardada');
+        switchTab('templates');
+      };
+
+      // =========================================================================
+      // FUNCIONES GLOBALES DE LLENAR REPORTE
+      // =========================================================================
+      window.selectTemplateForFill = function (tplId) {
+        const found = state.templates.find(t => t.id === tplId);
+        if (!found) return;
+        state.selectedTemplateId = found.id;
+        state.editingReportId = null;
+        state.fillingReport = createReportFromTemplate(found);
+        saveDraftReport(true);
+        saveSessionMeta();
+        render();
+        showToast('Plantilla cargada');
+      };
+
+      window.updateRepDate = function (val) {
+        if (state.fillingReport) {
+          state.fillingReport.date = val;
+          scheduleAutosave({ draftReport: true });
+        }
+      };
+
+      window.updateRepHeader = function (id, val) {
+        if (state.fillingReport) {
+          state.fillingReport.headerValues[id] = val;
+          scheduleAutosave({ draftReport: true });
+        }
+      };
+
+      window.updateRepText = function (idx, val) {
+        if (state.fillingReport && state.fillingReport.blocks[idx]) {
+          state.fillingReport.blocks[idx].value = val;
+          scheduleAutosave({ draftReport: true });
+        }
+      };
+
+      window.updateRepCaption = function (idx, val) {
+        if (state.fillingReport && state.fillingReport.blocks[idx]) {
+          state.fillingReport.blocks[idx].caption = val;
+          scheduleAutosave({ draftReport: true });
+        }
+      };
+
+      window.updateRepBlockTitle = function (idx, val) {
+        if (state.fillingReport && state.fillingReport.blocks[idx]) {
+          state.fillingReport.blocks[idx].title = val;
+          scheduleAutosave({ draftReport: true });
+        }
+      };
+
+      window.handleRepImageUpload = async function (idx, input) {
+        const file = input.files && input.files[0];
+        if (!file || !state.fillingReport || !state.fillingReport.blocks[idx]) return;
+        try {
+          state.fillingReport.blocks[idx].imageData = await normalizeImageFile(file, 1400, 0.85, 'image/jpeg');
+          saveDraftReport(true);
+          render();
+          showToast('Foto adjuntada');
+        } catch (err) {
+          showToast('No se pudo procesar la foto', 'error');
+        } finally {
+          input.value = '';
+        }
+      };
+
+      window.rotateRepImage = async function (idx) {
+        const blk = state.fillingReport && state.fillingReport.blocks[idx];
+        if (!blk || !blk.imageData) return;
+        try {
+          blk.imageData = await rotateImageDataUrl(blk.imageData, 90);
+          saveDraftReport(true);
+          render();
+          showToast('Foto girada 90°');
+        } catch (err) {
+          showToast('No se pudo girar la foto', 'error');
+        }
+      };
+
+      window.clearRepImage = function (idx) {
+        if (state.fillingReport && state.fillingReport.blocks[idx]) {
+          state.fillingReport.blocks[idx].imageData = '';
+          saveDraftReport(true);
+          render();
+        }
+      };
+
+      window.setRepCheckStatus = function (bIdx, cIdx, status) {
+        if (state.fillingReport && state.fillingReport.blocks[bIdx] && state.fillingReport.blocks[bIdx].items[cIdx]) {
+          state.fillingReport.blocks[bIdx].items[cIdx].status = status;
+          saveDraftReport(true);
+          render();
+        }
+      };
+
+      window.updateRepCheckNote = function (bIdx, cIdx, val) {
+        if (state.fillingReport && state.fillingReport.blocks[bIdx] && state.fillingReport.blocks[bIdx].items[cIdx]) {
+          state.fillingReport.blocks[bIdx].items[cIdx].note = val;
+          scheduleAutosave({ draftReport: true });
+        }
+      };
+
+      window.updateRepCheckText = function (bIdx, cIdx, val) {
+        if (state.fillingReport && state.fillingReport.blocks[bIdx] && state.fillingReport.blocks[bIdx].items[cIdx]) {
+          state.fillingReport.blocks[bIdx].items[cIdx].text = val;
+          scheduleAutosave({ draftReport: true });
+        }
+      };
+
+      window.addRepCheckItem = function (bIdx) {
+        if (state.fillingReport && state.fillingReport.blocks[bIdx]) {
+          state.fillingReport.blocks[bIdx].items.push({ id: uid('rchk'), text: '', status: 'cumple', note: '' });
+          saveDraftReport(true);
+          render();
+        }
+      };
+
+      window.removeRepCheckItem = function (bIdx, cIdx) {
+        if (state.fillingReport && state.fillingReport.blocks[bIdx]) {
+          state.fillingReport.blocks[bIdx].items.splice(cIdx, 1);
+          saveDraftReport(true);
+          render();
+        }
+      };
+
+      window.moveRepBlock = function (idx, dir) {
+        if (!state.fillingReport) return;
+        const arr = state.fillingReport.blocks;
+        const target = idx + dir;
+        if (target < 0 || target >= arr.length) return;
+        const tmp = arr[idx];
+        arr[idx] = arr[target];
+        arr[target] = tmp;
+        saveDraftReport(true);
+        render();
+      };
+
+      window.removeRepBlock = function (idx) {
+        if (!state.fillingReport) return;
+        state.fillingReport.blocks.splice(idx, 1);
+        saveDraftReport(true);
+        render();
+        showToast('Bloque eliminado');
+      };
+
+      window.addExtraBlockToReport = function (type) {
+        if (!state.fillingReport) return;
+        const blk = { id: uid('rblk'), type: type, isExtra: true };
+        if (type === 'text') {
+          blk.variant = 'paragraph';
+          blk.title = 'Observación adicional';
+          blk.value = '';
+        } else if (type === 'image') {
+          blk.title = 'Evidencia fotográfica adicional';
+          blk.imageData = '';
+          blk.caption = '';
+        } else if (type === 'checklist') {
+          blk.title = 'Lista de chequeo adicional';
+          blk.items = [{ id: uid('rchk'), text: 'Nuevo ítem', status: 'cumple', note: '' }];
+        }
+        state.fillingReport.blocks.push(blk);
+        saveDraftReport(true);
+        render();
+        showToast('Bloque agregado al reporte');
+      };
+
+      window.saveFillingReport = function () {
+        if (!state.fillingReport) return;
+        state.fillingReport.updatedAt = new Date().toISOString();
+        const rep = clone(state.fillingReport);
+        const idx = state.reports.findIndex(r => r.id === rep.id);
+        if (idx >= 0) state.reports[idx] = rep;
+        else state.reports.unshift(rep);
+        state.editingReportId = rep.id;
+        saveReports();
+        saveSessionMeta();
+        saveDraftReport(true);
+        showToast('Reporte guardado');
+      };
+
+      window.previewFillingReport = function () {
+        if (state.fillingReport) openPreviewModal(state.fillingReport);
+      };
+
+      window.shareCurrentFillingPdf = function () {
+        if (state.fillingReport) sharePdfReport(state.fillingReport);
+      };
+
+      window.downloadCurrentFillingPdf = function () {
+        if (state.fillingReport) downloadPdfReport(state.fillingReport);
+      };
+
+      window.printCurrentFillingReport = function () {
+        if (!state.fillingReport) return;
+        const printArea = document.getElementById('print-area');
+        if (printArea) printArea.innerHTML = buildReportHtml(state.fillingReport);
+        window.print();
+      };
+
+      // =========================================================================
+      // FUNCIONES GLOBALES DE GUARDADOS Y RESPALDO JSON
+      // =========================================================================
+      function triggerFileDownload(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+      }
+
+      window.exportBackupJson = async function (tryShare) {
+        try {
+          const payload = {
+            app: 'Reportes Pro',
+            version: 3,
+            exportedAt: new Date().toISOString(),
+            templates: state.templates,
+            reports: state.reports
+          };
+          const jsonText = JSON.stringify(payload, null, 2);
+          const filename = 'respaldo-reportes-pro-' + todayISO() + '.json';
+          const blob = new Blob([jsonText], { type: 'application/json' });
+
+          if (tryShare && navigator.canShare) {
+            try {
+              const file = new File([blob], filename, { type: 'application/json' });
+              if (navigator.canShare({ files: [file] })) {
+                await navigator.share({
+                  title: 'Respaldo Reportes Pro',
+                  text: 'Copia de seguridad de plantillas y reportes.',
+                  files: [file]
+                });
+                showToast('Respaldo compartido');
+                return;
+              }
+            } catch (shareErr) {
+              if (shareErr && shareErr.name === 'AbortError') return;
+            }
+          }
+
+          triggerFileDownload(blob, filename);
+          showToast('Respaldo descargado (.json)');
+        } catch (err) {
+          showToast('No se pudo exportar el respaldo', 'error');
+        }
+      };
+
+      window.handleImportBackupFile = function (input) {
+        const file = input && input.files && input.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onerror = () => {
+          showToast('No se pudo leer el archivo', 'error');
+          input.value = '';
+        };
+        reader.onload = (ev) => {
+          try {
+            const parsed = JSON.parse(String(ev.target.result || ''));
+            if (!parsed || typeof parsed !== 'object') throw new Error('JSON inválido');
+            const tplList = Array.isArray(parsed.templates) ? parsed.templates : [];
+            const repList = Array.isArray(parsed.reports) ? parsed.reports : [];
+            if (!tplList.length && !repList.length) {
+              throw new Error('No contiene plantillas ni reportes válidos');
+            }
+            pendingImportData = { templates: tplList, reports: repList };
+            const descEl = document.getElementById('import-desc');
+            if (descEl) {
+              descEl.textContent =
+                'El archivo contiene ' + tplList.length + ' plantilla' + (tplList.length === 1 ? '' : 's') +
+                ' y ' + repList.length + ' reporte' + (repList.length === 1 ? '' : 's') +
+                '. ¿Cómo deseas importarlos?';
+            }
+            const modal = document.getElementById('import-modal');
+            if (modal) modal.classList.remove('hidden');
+          } catch (err) {
+            showToast(err.message || 'Archivo inválido', 'error');
+          } finally {
+            input.value = '';
+          }
+        };
+        reader.readAsText(file);
+      };
+
+      function applyBackupImport(mode) {
+        try {
+          if (!pendingImportData) return;
+          const incomingT = pendingImportData.templates || [];
+          const incomingR = pendingImportData.reports || [];
+
+          if (mode === 'replace') {
+            state.templates = incomingT.length > 0 ? clone(incomingT) : [createDefaultTemplate()];
+            state.reports = clone(incomingR);
+            state.editingTemplate = null;
+            state.fillingReport = null;
+            state.selectedTemplateId = state.templates[0].id;
+            state.editingReportId = null;
+            removeStorageKey(STORAGE_KEYS.draftTemplate);
+            removeStorageKey(STORAGE_KEYS.draftReport);
+            showToast('Respaldo restaurado');
+          } else {
+            const tIds = new Set(state.templates.map(t => t.id));
+            let addedT = 0;
+            incomingT.forEach(t => {
+              if (t && t.id && !tIds.has(t.id)) {
+                state.templates.push(clone(t));
+                tIds.add(t.id);
+                addedT++;
+              }
+            });
+            const rIds = new Set(state.reports.map(r => r.id));
+            let addedR = 0;
+            incomingR.forEach(r => {
+              if (r && r.id && !rIds.has(r.id)) {
+                state.reports.push(clone(r));
+                rIds.add(r.id);
+                addedR++;
+              }
+            });
+            showToast('Combinado: +' + addedT + ' plantillas, +' + addedR + ' reportes');
+          }
+
+          saveTemplates();
+          saveReports();
+          saveSessionMeta();
+          closeImportModal();
+          render();
+        } catch (err) {
+          closeImportModal();
+          showToast('Error al importar respaldo', 'error');
+        }
+      }
+
+      window.editSavedReport = function (id) {
+        const found = state.reports.find(r => r.id === id);
+        if (!found) return;
+        state.editingReportId = found.id;
+        state.selectedTemplateId = found.templateId || state.selectedTemplateId;
+        state.fillingReport = clone(found);
+        saveDraftReport(true);
+        switchTab('fill');
+      };
+
+      window.deleteSavedReport = function (id) {
+        const found = state.reports.find(r => r.id === id);
+        if (!found) return;
+        openConfirm('Eliminar reporte', 'Se eliminará "' + found.title + '" (' + (found.date || '') + ').', () => {
+          state.reports = state.reports.filter(r => r.id !== id);
+          if (state.editingReportId === id) state.editingReportId = null;
+          if (state.fillingReport && state.fillingReport.id === id) {
+            state.fillingReport = null;
+            removeStorageKey(STORAGE_KEYS.draftReport);
+          }
+          saveReports();
+          saveSessionMeta();
+          render();
+          showToast('Reporte eliminado');
+        });
+      };
+
+      window.shareSavedReport = function (id) {
+        const found = state.reports.find(r => r.id === id);
+        if (found) sharePdfReport(found);
+      };
+
+      window.downloadSavedReport = function (id) {
+        const found = state.reports.find(r => r.id === id);
+        if (found) downloadPdfReport(found);
+      };
+
+      // =========================================================================
+      // VISTA PREVIA HTML E IMPRESIÓN
+      // =========================================================================
+      function buildReportHtml(rep) {
+        const color = rep.color || '#0f172a';
+        const headerRows = (rep.headerFields || []).map(f => `
+          <div class="border border-slate-200 rounded-lg p-2 bg-slate-50">
+            <div class="text-[10px] font-bold uppercase text-slate-500">${escapeHtml(f.label)}</div>
+            <div class="text-xs font-semibold text-slate-900 mt-0.5">${escapeHtml((rep.headerValues && rep.headerValues[f.id]) || '—')}</div>
+          </div>
+        `).join('');
+
+        const blocksHtml = (rep.blocks || []).map(b => {
+          if (b.type === 'text') {
+            return `
+              <div class="print-break-avoid border border-slate-200 rounded-xl p-3.5 space-y-1.5">
+                <h3 class="text-xs font-extrabold uppercase tracking-wide" style="color:${escapeHtml(color)}">${escapeHtml(b.title)}</h3>
+                <p class="text-xs text-slate-700 whitespace-pre-line leading-relaxed">${escapeHtml(b.value || 'Sin observaciones.')}</p>
+              </div>`;
+          }
+          if (b.type === 'image') {
+            return `
+              <div class="print-break-avoid border border-slate-200 rounded-xl p-3.5 space-y-2">
+                <h3 class="text-xs font-extrabold uppercase tracking-wide" style="color:${escapeHtml(color)}">${escapeHtml(b.title)}</h3>
+                ${b.imageData
+                  ? `<img src="${b.imageData}" class="w-full max-h-80 object-contain rounded-lg border border-slate-100 mx-auto">`
+                  : `<div class="text-xs text-slate-400 italic py-4 text-center bg-slate-50 rounded-lg">Sin imagen adjunta</div>`
+                }
+                ${b.caption ? `<p class="text-[11px] text-slate-600 text-center italic">${escapeHtml(b.caption)}</p>` : ''}
+              </div>`;
+          }
+          if (b.type === 'checklist') {
+            const rows = (b.items || []).map(it => {
+              const badge = it.status === 'cumple'
+                ? '<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">CUMPLE</span>'
+                : it.status === 'no_cumple'
+                  ? '<span class="px-2 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-bold">NO CUMPLE</span>'
+                  : '<span class="px-2 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-bold">N/A</span>';
+              return `
+                <tr class="border-t border-slate-200">
+                  <td class="py-2 pr-2 text-xs text-slate-800">${escapeHtml(it.text)}${it.note ? `<div class="text-[10px] text-slate-500 mt-0.5">Nota: ${escapeHtml(it.note)}</div>` : ''}</td>
+                  <td class="py-2 text-right whitespace-nowrap">${badge}</td>
+                </tr>`;
+            }).join('');
+            return `
+              <div class="print-break-avoid border border-slate-200 rounded-xl p-3.5 space-y-2">
+                <h3 class="text-xs font-extrabold uppercase tracking-wide" style="color:${escapeHtml(color)}">${escapeHtml(b.title)}</h3>
+                <table class="w-full border-collapse"><tbody>${rows}</tbody></table>
+              </div>`;
+          }
+          return '';
+        }).join('');
+
+        return `
+          <div class="space-y-4">
+            <div class="rounded-xl p-4 text-white flex items-center justify-between gap-3" style="background:${escapeHtml(color)}">
+              <div class="flex items-center gap-3 min-w-0">
+                ${rep.logo ? `<img src="${rep.logo}" class="w-12 h-12 rounded-lg bg-white object-contain p-1 shrink-0">` : ''}
+                <div class="min-w-0">
+                  <p class="text-[10px] font-bold uppercase tracking-wider opacity-85">${escapeHtml(rep.companyName)}</p>
+                  <h1 class="text-base font-extrabold leading-tight">${escapeHtml(rep.title)}</h1>
+                </div>
+              </div>
+              <div class="text-right shrink-0">
+                ${rep.code ? `<div class="text-xs font-bold">${escapeHtml(rep.code)}</div>` : ''}
+                <div class="text-[11px] opacity-85">${escapeHtml(rep.date || todayISO())}</div>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">${headerRows}</div>
+            <div class="space-y-3">${blocksHtml}</div>
+          </div>`;
+      }
+
+      function openPreviewModal(rep) {
+        state.previewReport = rep;
+        const paper = document.getElementById('preview-paper');
+        const sub = document.getElementById('preview-subtitle');
+        const modal = document.getElementById('preview-modal');
+        if (sub) sub.textContent = (rep.code ? rep.code + ' · ' : '') + (rep.date || todayISO());
+        if (paper) paper.innerHTML = buildReportHtml(rep);
+        if (modal) modal.classList.remove('hidden');
+      }
+
+      window.closePreviewModal = function () {
+        const modal = document.getElementById('preview-modal');
+        if (modal) modal.classList.add('hidden');
+      };
+      window.handlePreviewShare = function () {
+        if (state.previewReport) sharePdfReport(state.previewReport);
+      };
+      window.handlePreviewDownload = function () {
+        if (state.previewReport) downloadPdfReport(state.previewReport);
+      };
+      window.handlePreviewPrint = function () {
+        if (!state.previewReport) return;
+        const printArea = document.getElementById('print-area');
+        if (printArea) printArea.innerHTML = buildReportHtml(state.previewReport);
+        window.print();
+      };
+
+      // =========================================================================
+      // GENERACIÓN VECTORIAL DE PDF CON jsPDF 2.5.1
+      // =========================================================================
+      function loadImageDimensions(dataUrl) {
+        return new Promise((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => resolve({ w: img.naturalWidth || 1, h: img.naturalHeight || 1 });
+          img.onerror = () => reject(new Error('No se pudo leer dimensiones de imagen'));
+          img.src = dataUrl;
+        });
+      }
+
+      async function generatePdfBlob(rep) {
+        if (!window.jspdf || !window.jspdf.jsPDF) {
+          throw new Error('jsPDF aún no ha cargado. Verifica tu conexión a internet.');
+        }
+
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+
+        const pageW = 210;
+        const pageH = 297;
+        const margin = 14;
+        const contentW = pageW - margin * 2;
+        const bottomLimit = pageH - 18;
+        const accent = hexToRgb(rep.color || '#0f172a');
+        let y = margin;
+
+        function ensureSpace(neededMm) {
+          if (y + neededMm > bottomLimit) {
+            doc.addPage();
+            y = margin;
+          }
+        }
+
+        // Encabezado
+        const headerH = 24;
+        doc.setFillColor(accent.r, accent.g, accent.b);
+        doc.roundedRect(margin, y, contentW, headerH, 3, 3, 'F');
+
+        let textX = margin + 5;
+        if (rep.logo) {
+          try {
+            const fmt = rep.logo.indexOf('image/png') >= 0 ? 'PNG' : 'JPEG';
+            doc.setFillColor(255, 255, 255);
+            doc.roundedRect(margin + 4, y + 3, 18, 18, 2, 2, 'F');
+            doc.addImage(rep.logo, fmt, margin + 5, y + 4, 16, 16);
+            textX = margin + 26;
+          } catch (e) {}
+        }
+
+        doc.setTextColor(255, 255, 255);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8.5);
+        doc.text(String(rep.companyName || 'EMPRESA').toUpperCase(), textX, y + 8);
+
+        doc.setFontSize(13);
+        const titleLines = doc.splitTextToSize(String(rep.title || 'Reporte'), contentW - (textX - margin) - 34);
+        doc.text(titleLines[0] || 'Reporte', textX, y + 15);
+
+        doc.setFontSize(8.5);
+        doc.setFont('helvetica', 'bold');
+        if (rep.code) doc.text(String(rep.code), pageW - margin - 4, y + 9, { align: 'right' });
+        doc.setFont('helvetica', 'normal');
+        doc.text(String(rep.date || todayISO()), pageW - margin - 4, y + 15, { align: 'right' });
+
+        y += headerH + 6;
+
+        // Metadatos
+        const fields = rep.headerFields || [];
+        if (fields.length > 0) {
+          const colW = contentW / 2;
+          for (let i = 0; i < fields.length; i += 2) {
+            ensureSpace(14);
+            const f1 = fields[i];
+            const f2 = fields[i + 1];
+
+            doc.setDrawColor(226, 232, 240);
+            doc.setFillColor(248, 250, 252);
+            doc.rect(margin, y, colW, 12, 'FD');
+
+            doc.setTextColor(100, 116, 139);
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(7);
+            doc.text(String(f1.label || '').toUpperCase(), margin + 3, y + 4.5);
+            doc.setTextColor(15, 23, 42);
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(9);
+            doc.text(String((rep.headerValues && rep.headerValues[f1.id]) || '—'), margin + 3, y + 9.5);
+
+            if (f2) {
+              doc.setFillColor(248, 250, 252);
+              doc.rect(margin + colW, y, colW, 12, 'FD');
+              doc.setTextColor(100, 116, 139);
+              doc.setFont('helvetica', 'bold');
+              doc.setFontSize(7);
+              doc.text(String(f2.label || '').toUpperCase(), margin + colW + 3, y + 4.5);
+              doc.setTextColor(15, 23, 42);
+              doc.setFont('helvetica', 'normal');
+              doc.setFontSize(9);
+              doc.text(String((rep.headerValues && rep.headerValues[f2.id]) || '—'), margin + colW + 3, y + 9.5);
+            }
+            y += 12;
+          }
+          y += 5;
+        }
+
+        // Bloques
+        for (let bIdx = 0; bIdx < (rep.blocks || []).length; bIdx++) {
+          const b = rep.blocks[bIdx];
+
+          if (b.type === 'text') {
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(9.5);
+            const lines = doc.splitTextToSize(String(b.value || 'Sin observaciones.'), contentW - 8);
+            const boxH = Math.max(18, 12 + lines.length * 4.8);
+            ensureSpace(boxH + 4);
+
+            doc.setDrawColor(226, 232, 240);
+            doc.setFillColor(255, 255, 255);
+            doc.roundedRect(margin, y, contentW, boxH, 2, 2, 'FD');
+
+            doc.setTextColor(accent.r, accent.g, accent.b);
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(9);
+            doc.text(String(b.title || 'Observaciones').toUpperCase(), margin + 4, y + 6.5);
+
+            doc.setTextColor(30, 41, 59);
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(9.5);
+            doc.text(lines, margin + 4, y + 12.5);
+
+            y += boxH + 5;
+          } else if (b.type === 'image') {
+            ensureSpace(24);
+            doc.setTextColor(accent.r, accent.g, accent.b);
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(9);
+            doc.text(String(b.title || 'Evidencia Fotográfica').toUpperCase(), margin + 2, y + 5);
+            y += 7;
+
+            if (b.imageData) {
+              try {
+                const dims = await loadImageDimensions(b.imageData);
+                const maxW = contentW - 8;
+                const maxH = 85;
+                let drawW = maxW;
+                let drawH = (dims.h / dims.w) * drawW;
+                if (drawH > maxH) {
+                  drawH = maxH;
+                  drawW = (dims.w / dims.h) * drawH;
+                }
+                ensureSpace(drawH + 14);
+                const imgX = margin + (contentW - drawW) / 2;
+                const fmt = b.imageData.indexOf('image/png') >= 0 ? 'PNG' : 'JPEG';
+                doc.setDrawColor(226, 232, 240);
+                doc.roundedRect(margin, y, contentW, drawH + (b.caption ? 10 : 4), 2, 2, 'S');
+                doc.addImage(b.imageData, fmt, imgX, y + 2, drawW, drawH);
+                if (b.caption) {
+                  doc.setTextColor(71, 85, 105);
+                  doc.setFont('helvetica', 'italic');
+                  doc.setFontSize(8.5);
+                  doc.text(String(b.caption), pageW / 2, y + drawH + 7, { align: 'center' });
+                  y += drawH + 13;
+                } else {
+                  y += drawH + 7;
+                }
+              } catch (e) {
+                doc.setTextColor(148, 163, 184);
+                doc.setFontSize(8.5);
+                doc.text('No se pudo incrustar la imagen.', margin + 2, y + 4);
+                y += 10;
+              }
+            } else {
+              doc.setTextColor(148, 163, 184);
+              doc.setFont('helvetica', 'italic');
+              doc.setFontSize(8.5);
+              doc.text('Sin imagen adjunta.', margin + 2, y + 4);
+              y += 10;
+            }
+          } else if (b.type === 'checklist') {
+            ensureSpace(16);
+            doc.setTextColor(accent.r, accent.g, accent.b);
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(9);
+            doc.text(String(b.title || 'Lista de Chequeo').toUpperCase(), margin + 2, y + 5);
+            y += 7;
+
+            const items = b.items || [];
+            for (let i = 0; i < items.length; i++) {
+              const it = items[i];
+              doc.setFont('helvetica', 'normal');
+              doc.setFontSize(9);
+              const itemLines = doc.splitTextToSize(String(it.text || ''), contentW - 34);
+              const noteLines = it.note ? doc.splitTextToSize('Nota: ' + String(it.note), contentW - 34) : [];
+              const rowH = Math.max(9, 4 + itemLines.length * 4.2 + noteLines.length * 3.8);
+              ensureSpace(rowH + 2);
+
+              doc.setDrawColor(226, 232, 240);
+              doc.setFillColor(i % 2 === 0 ? 255 : 248, i % 2 === 0 ? 255 : 250, i % 2 === 0 ? 255 : 252);
+              doc.rect(margin, y, contentW, rowH, 'FD');
+
+              doc.setTextColor(15, 23, 42);
+              doc.setFont('helvetica', 'normal');
+              doc.setFontSize(9);
+              doc.text(itemLines, margin + 3, y + 5.2);
+              if (noteLines.length > 0) {
+                doc.setTextColor(100, 116, 139);
+                doc.setFontSize(7.5);
+                doc.text(noteLines, margin + 3, y + 5.2 + itemLines.length * 4.2);
+              }
+
+              const badgeText = it.status === 'cumple' ? 'CUMPLE' : it.status === 'no_cumple' ? 'NO CUMPLE' : 'N/A';
+              const badgeColor = it.status === 'cumple' ? [22, 163, 74] : it.status === 'no_cumple' ? [225, 29, 72] : [100, 116, 139];
+              doc.setFillColor(badgeColor[0], badgeColor[1], badgeColor[2]);
+              doc.roundedRect(pageW - margin - 26, y + (rowH - 5.5) / 2, 23, 5.5, 1.5, 1.5, 'F');
+              doc.setTextColor(255, 255, 255);
+              doc.setFont('helvetica', 'bold');
+              doc.setFontSize(6.5);
+              doc.text(badgeText, pageW - margin - 14.5, y + (rowH - 5.5) / 2 + 3.8, { align: 'center' });
+
+              y += rowH;
+            }
+            y += 5;
+          }
+        }
+
+        // Pie de página
+        const totalPages = doc.getNumberOfPages();
+        for (let p = 1; p <= totalPages; p++) {
+          doc.setPage(p);
+          doc.setDrawColor(226, 232, 240);
+          doc.line(margin, pageH - 12, pageW - margin, pageH - 12);
+          doc.setTextColor(100, 116, 139);
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(8);
+          doc.text(String(rep.companyName || 'Reportes Pro'), margin, pageH - 7.5);
+          doc.text('Página ' + p + ' de ' + totalPages, pageW - margin, pageH - 7.5, { align: 'right' });
+        }
+
+        const filename = 'reporte-' + slugify(rep.title) + '-' + (rep.date || todayISO()) + '.pdf';
+        return { blob: doc.output('blob'), filename: filename };
+      }
+
+      async function downloadPdfReport(rep) {
+        showLoading('Generando PDF...');
+        try {
+          const { blob, filename } = await generatePdfBlob(rep);
+          triggerFileDownload(blob, filename);
+          showToast('PDF descargado');
+        } catch (err) {
+          showToast(err.message || 'Error al generar PDF', 'error');
+        } finally {
+          hideLoading();
+        }
+      }
+
+      async function sharePdfReport(rep) {
+        showLoading('Preparando PDF para compartir...');
+        try {
+          const { blob, filename } = await generatePdfBlob(rep);
+          const file = new File([blob], filename, { type: 'application/pdf' });
+
+          if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            await navigator.share({
+              title: rep.title || 'Reporte',
+              text: 'Reporte generado con Reportes Pro',
+              files: [file]
+            });
+            showToast('PDF compartido');
+          } else {
+            triggerFileDownload(blob, filename);
+            showToast('Descargado (compartir nativo no disponible)', 'info');
+          }
+        } catch (err) {
+          if (err && err.name !== 'AbortError') {
+            showToast(err.message || 'No se pudo compartir el PDF', 'error');
+          }
+        } finally {
+          hideLoading();
+        }
+      }
+
+      // =========================================================================
+      // GUARDADO FORZADO AL SALIR/OCULTAR Y ARRANQUE SEGURO
+      // =========================================================================
+      function flushOnExit() {
+        flushAutosave({ draftTemplate: true, draftReport: true, meta: true });
+      }
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') flushOnExit();
+      });
+      window.addEventListener('pagehide', flushOnExit);
+      window.addEventListener('beforeunload', flushOnExit);
+
+      setupPwaAssets();
+      loadData();
+      render();
+    });
+  </script>
+</body>
+</html>
